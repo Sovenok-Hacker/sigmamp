@@ -51,7 +51,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     group.sample_size(50);
     group.bench_function("sigmamp", |b| b.iter(|| fib_sigma(black_box(100_000))));
     group.bench_function("num-bigint", |b| b.iter(|| fib_num(black_box(100_000))));
-    group.bench_function("rug / GMP", |b| b.iter(|| fib_rug(black_box(100_000))));
+    group.bench_function("rug", |b| b.iter(|| fib_rug(black_box(100_000))));
     group.finish();
 }
 
