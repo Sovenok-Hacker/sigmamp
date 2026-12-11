@@ -70,8 +70,7 @@ impl SigmaUInt {
 
 impl AddAssign<&SigmaUInt> for SigmaUInt {
     fn add_assign(&mut self, rhs: &Self) {
-        let mut carry: Limb = 0;
-        let mut c: bool;
+        let mut c: bool = false;
 
         // Extend self if rhs is longer
         if self.limbs.len() < rhs.limbs.len() {
@@ -79,32 +78,26 @@ impl AddAssign<&SigmaUInt> for SigmaUInt {
         }
 
         // Addition itself, with carry
-        for (i, l) in rhs.limbs.iter().enumerate() {
-            (self.limbs[i], c) = self.limbs[i].overflowing_add(carry);
-            carry = 0;
-            if c {
-                carry += 1;
-            }
-            (self.limbs[i], c) = self.limbs[i].overflowing_add(*l);
-            if c {
-                carry += 1;
-            }
+        for (dst, &src) in self.limbs[..rhs.limbs.len()].iter_mut().zip(&rhs.limbs) {
+            let (sum, c1) = dst.overflowing_add(c as u64);
+            let (sum, c2) = sum.overflowing_add(src);
+            *dst = sum;
+            c = c1 || c2;
         }
 
         // Propagate the carry
-        let mut i = rhs.limbs.len();
-        while carry > 0 && i < self.limbs.len() {
-            (self.limbs[i], c) = self.limbs[i].overflowing_add(carry);
-            carry = 0;
-            if c {
-                carry = 1;
+        if c {
+            for dst in &mut self.limbs[rhs.limbs.len()..] {
+                (*dst, c) = dst.overflowing_add(1);
+                if !c {
+                    break;
+                }
             }
-            i += 1;
         }
 
         // If that damn carry is still not zero, we add it in the end
-        if carry != 0 {
-            self.limbs.push(carry);
+        if c {
+            self.limbs.push(1);
         }
     }
 }
