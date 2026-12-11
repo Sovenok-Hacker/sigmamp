@@ -115,7 +115,7 @@ impl SubAssign<&SigmaUInt> for SigmaUInt {
         let mut c: bool;
 
         // If minuend is smaller than subtrahend, the result must be negative, therefore the subtraction is impossible in unsigned integers
-        if self.limbs.len() < rhs.limbs.len() {
+        if *self < *rhs {
             panic!("Overflow, subtraction resulted in negative number")
         }
 
