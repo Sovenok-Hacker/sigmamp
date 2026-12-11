@@ -7,4 +7,4 @@ edition = "2024"
 
 [[bin]]
 name = "bench_fib"
-path = "src/bench/fib.rs"
+path = "bench/fib.rs"
