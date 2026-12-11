@@ -5,6 +5,18 @@ edition = "2024"
 
 [dependencies]
 
-[[bin]]
+[dev-dependencies]
+# For benchmarks
+criterion = "0.8.2"
+# For benchmark comparison
+rug = "1.30.0"
+num-bigint = "0.5.1"
+
+[[bench]]
 name = "bench_fib"
 path = "bench/fib.rs"
+harness = false
+
+[profile.bench]
+lto = "fat"
+codegen-units = 1
