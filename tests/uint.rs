@@ -1,6 +1,10 @@
+use std::cmp::Ordering;
+
 use sigmamp::{
-    Limb, SigmaUInt, raw_uint::bitshift::shl_assign, raw_uint::mul::multiply_karatsuba_into,
-    raw_uint::mul::multiply_naive_into, raw_uint::pow::pow_assign,
+    Limb, SigmaUInt, raw_uint::add::add_assign_into, raw_uint::bitshift::shl_assign,
+    raw_uint::cmp::partial_cmp, raw_uint::div::divrem_binary_into,
+    raw_uint::mul::multiply_karatsuba_into, raw_uint::mul::multiply_naive_into,
+    raw_uint::pow::pow_assign,
 };
 
 #[test]
@@ -552,4 +556,147 @@ fn test_pow_odd_and_even_multi_limb() {
         Vec::from([18_026_252_303_461_234_787, 1]),
         "3^41 multi-limb carry mismatch"
     );
+}
+
+fn assert_divrem_valid(
+    a: Vec<Limb>,
+    b: Vec<Limb>,
+    expected_q: Option<Vec<Limb>>,
+    expected_r: Option<Vec<Limb>>,
+    msg: &str,
+) {
+    let mut r = a.clone();
+    let mut q = Vec::new();
+    divrem_binary_into(&mut r, &b, &mut q);
+
+    // 1. Invariant: neither q nor r may have trailing zero limbs
+    assert_ne!(q.last(), Some(&0), "{msg}: quotient has trailing zero");
+    assert_ne!(r.last(), Some(&0), "{msg}: remainder has trailing zero");
+
+    // 2. Remainder must be strictly less than divisor (r < b)
+    assert_eq!(
+        partial_cmp(&r, &b),
+        Some(Ordering::Less),
+        "{msg}: remainder >= divisor"
+    );
+
+    // 3. Euclidean identity: q * b + r == a
+    let mut check = Vec::new();
+    multiply_karatsuba_into(&q, &b, &mut check);
+    if check.len() < r.len() {
+        check.resize(b.len(), 0);
+    }
+    add_assign_into(&mut check, &r);
+    assert_eq!(check, a, "{msg}: q * b + r != a");
+
+    if let Some(eq_q) = expected_q {
+        assert_eq!(q, eq_q, "{msg}: unexpected quotient");
+    }
+    if let Some(eq_r) = expected_r {
+        assert_eq!(r, eq_r, "{msg}: unexpected remainder");
+    }
+}
+
+#[test]
+#[should_panic]
+fn test_divrem_by_zero_panics() {
+    let mut a = Vec::from([42]);
+    let zero: Vec<Limb> = Vec::new();
+    let mut q = Vec::new();
+    divrem_binary_into(&mut a, &zero, &mut q);
+}
+
+#[test]
+fn test_divrem_edge_cases() {
+    // 0 / b = (0, 0)
+    assert_divrem_valid(
+        Vec::new(),
+        Vec::from([123, 456]),
+        Some(Vec::new()),
+        Some(Vec::new()),
+        "0 / b failed",
+    );
+
+    // a < b -> q = 0, r = a
+    assert_divrem_valid(
+        Vec::from([999]),
+        Vec::from([1000]),
+        Some(Vec::new()),
+        Some(Vec::from([999])),
+        "a < b failed",
+    );
+
+    // a == b -> q = 1, r = 0
+    let x = Vec::from([0xDEAD_BEEF, 0xCAFE_BABE]);
+    assert_divrem_valid(
+        x.clone(),
+        x,
+        Some(Vec::from([1])),
+        Some(Vec::new()),
+        "a == b failed",
+    );
+
+    // a / 1 -> q = a, r = 0
+    let y = Vec::from([1, 2, 3]);
+    assert_divrem_valid(
+        y.clone(),
+        Vec::from([1]),
+        Some(y),
+        Some(Vec::new()),
+        "a / 1 failed",
+    );
+}
+
+#[test]
+fn test_divrem_limb_boundaries_and_powers_of_two() {
+    // (2^128 + 5) / 2^64 = q: 2^64 ([0, 1]), r: 5 ([5])
+    let dividend = Vec::from([5, 0, 1]);
+    let divisor = Vec::from([0, 1]);
+    assert_divrem_valid(
+        dividend,
+        divisor,
+        Some(Vec::from([0, 1])),
+        Some(Vec::from([5])),
+        "(B^2 + 5) / B failed",
+    );
+
+    // Max 2-limb number divided by max 1-limb number:
+    // (B^2 - 1) / (B - 1) = B + 1 ([1, 1]), remainder 0
+    assert_divrem_valid(
+        Vec::from([Limb::MAX, Limb::MAX]),
+        Vec::from([Limb::MAX]),
+        Some(Vec::from([1, 1])),
+        Some(Vec::new()),
+        "(B^2 - 1) / (B - 1) failed",
+    );
+}
+
+#[test]
+fn test_divrem_random_sweep() {
+    let mut seed: u64 = 0xD171_510A_9876_5432;
+    let mut next_limb = || -> Limb {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        seed
+    };
+
+    for len_a in 1..=12 {
+        for len_b in 1..=len_a {
+            let mut a: Vec<Limb> = (0..len_a).map(|_| next_limb()).collect();
+            let mut b: Vec<Limb> = (0..len_b).map(|_| next_limb()).collect();
+            if let Some(last) = a.last_mut() {
+                *last |= 1;
+            }
+            if let Some(last) = b.last_mut() {
+                *last |= 1;
+            }
+
+            assert_divrem_valid(
+                a,
+                b,
+                None,
+                None,
+                &format!("random divrem failed at len_a={len_a}, len_b={len_b}"),
+            );
+        }
+    }
 }

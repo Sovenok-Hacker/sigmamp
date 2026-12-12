@@ -1,21 +1,16 @@
-use std::{
-    cmp::Ordering,
-    ops::{Add, AddAssign, Mul, ShlAssign, ShrAssign, Sub, SubAssign},
-};
-
-use crate::raw_uint::pow::pow_assign;
+use std::ops::{Add, AddAssign, Mul, ShlAssign, ShrAssign, Sub, SubAssign};
 
 use super::Limb;
 use super::raw_uint::{
     add::add_assign_into,
     bitshift::{shl_assign, shr_assign},
-    cmp::{eq, partial_cmp},
+    cmp::partial_cmp,
     mul::{multiply_karatsuba_into, multiply_naive_into},
     sub::sub_assign_into,
 };
 
 /// Arbirary large unsigned integer
-#[derive(Debug, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct SigmaUInt {
     // Number polynomial coefficients representation
     // Starts from the least significant limb
@@ -106,12 +101,6 @@ impl Mul for SigmaUInt {
         multiply_naive_into(&self.limbs, &rhs.limbs, &mut r);
 
         SigmaUInt::from_limbs(r)
-    }
-}
-
-impl PartialEq for SigmaUInt {
-    fn eq(&self, other: &Self) -> bool {
-        eq(&self.limbs, &other.limbs)
     }
 }
 
