@@ -1,11 +1,12 @@
 use std::{
     cmp::Ordering,
-    ops::{Add, AddAssign, Mul, Sub, SubAssign},
+    ops::{Add, AddAssign, Mul, ShlAssign, ShrAssign, Sub, SubAssign},
 };
 
 use super::Limb;
 use super::raw_uint::{
     add::add_assign_into,
+    bitshift::{shl_assign, shr_assign},
     cmp::{eq, partial_cmp},
     mul::{multiply_karatsuba_into, multiply_naive_into},
     sub::sub_assign_into,
@@ -80,6 +81,18 @@ impl Sub for SigmaUInt {
         let mut r = self;
         r -= &rhs;
         r
+    }
+}
+
+impl ShlAssign<usize> for SigmaUInt {
+    fn shl_assign(&mut self, rhs: usize) {
+        shl_assign(&mut self.limbs, rhs);
+    }
+}
+
+impl ShrAssign<usize> for SigmaUInt {
+    fn shr_assign(&mut self, rhs: usize) {
+        shr_assign(&mut self.limbs, rhs);
     }
 }
 

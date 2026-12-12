@@ -336,3 +336,153 @@ fn test_karatsuba_random_sweep() {
         }
     }
 }
+
+#[test]
+fn test_shl_zero_and_zero_shift() {
+    // 0 << anything = 0 (must remain canonical empty limbs)
+    let mut zero = SigmaUInt::zero();
+    zero <<= 0;
+    assert!(zero.clone().to_limbs().is_empty(), "0 << 0 must stay empty");
+    zero <<= 137;
+    assert!(zero.to_limbs().is_empty(), "0 << 137 must stay empty");
+
+    // x << 0 = x
+    let mut a = SigmaUInt::from_limbs(Vec::from([0x1234_5678_9ABC_DEF0, 0x0FED_CBA9_8765_4321]));
+    let expected = a.clone();
+    a <<= 0;
+    assert_eq!(a, expected, "x << 0 must not alter value");
+}
+
+#[test]
+fn test_shl_sub_limb_and_overflow_new_limb() {
+    // Shift within single limb without creating a new limb
+    let mut a = SigmaUInt::from_limbs(Vec::from([1]));
+    a <<= 63;
+    assert_eq!(a.clone().to_limbs(), vec![1u64 << 63]);
+
+    // Shift by 1 more bit spills into a second limb
+    a <<= 1;
+    assert_eq!(a.to_limbs(), vec![0, 1]);
+}
+
+#[test]
+fn test_shl_cross_limb_carry_propagation() {
+    // Top bits of limb 0 must carry cleanly into bottom bits of limb 1,
+    // and top bits of limb 1 must spill into a new limb 2
+    let mut a = SigmaUInt::from_limbs(Vec::from([0xF000_0000_0000_0001, 0x8000_0000_0000_0002]));
+    a <<= 4;
+
+    // limb 0: 0x0000_0000_0000_0010
+    // limb 1: (0x8000_0000_0000_0002 << 4) | 0xF = 0x0000_0000_0000_002F
+    // limb 2: 0x8000_0000_0000_0002 >> 60 = 0x8
+    assert_eq!(
+        a.to_limbs(),
+        vec![0x0000_0000_0000_0010, 0x0000_0000_0000_002F, 0x8],
+        "Cross-limb bit carry failed"
+    );
+}
+
+#[test]
+fn test_shl_exact_limb_multiple() {
+    // Shift by exact multiples of 64 bits (tests bit_shift == 0 edge case)
+    let mut a = SigmaUInt::from_limbs(Vec::from([0xDEAD_BEEF, 0xCAFE_BABE]));
+    a <<= 128; // 2 whole limbs
+    assert_eq!(
+        a.to_limbs(),
+        vec![0, 0, 0xDEAD_BEEF, 0xCAFE_BABE],
+        "Exact 128-bit limb shift failed"
+    );
+}
+
+#[test]
+fn test_shl_combined_limb_and_bit_shift() {
+    // Shift by 64 + 8 = 72 bits (1 full limb + 8 sub-limb bits)
+    let mut a = SigmaUInt::from_limbs(Vec::from([0xFF00_0000_0000_0001]));
+    a <<= 72;
+
+    assert_eq!(
+        a.to_limbs(),
+        vec![0, 0x0000_0000_0000_0100, 0xFF],
+        "Combined limb + sub-limb shift failed"
+    );
+}
+
+#[test]
+fn test_shr_zero_and_zero_shift() {
+    // 0 >> anything = 0 (must stay canonical empty limbs)
+    let mut zero = SigmaUInt::zero();
+    zero >>= 0;
+    assert!(zero.clone().to_limbs().is_empty(), "0 >> 0 must stay empty");
+    zero >>= 137;
+    assert!(zero.to_limbs().is_empty(), "0 >> 137 must stay empty");
+
+    // x >> 0 = x
+    let mut a = SigmaUInt::from_limbs(Vec::from([0x1234_5678_9ABC_DEF0, 0x0FED_CBA9_8765_4321]));
+    let expected = a.clone();
+    a >>= 0;
+    assert_eq!(a, expected, "x >> 0 must not alter value");
+}
+
+#[test]
+fn test_shr_cross_limb_carry_and_trim_top() {
+    // Bottom bits of limb 1 carry into top bits of limb 0,
+    // and top limb shrinks to 0 and gets trimmed
+    let mut a = SigmaUInt::from_limbs(Vec::from([
+        0x0000_0000_0000_0010,
+        0x0000_0000_0000_002F,
+        0x8,
+    ]));
+    a >>= 4;
+
+    assert_eq!(
+        a.to_limbs(),
+        vec![0xF000_0000_0000_0001, 0x8000_0000_0000_0002],
+        "Cross-limb right carry or top-limb trim failed"
+    );
+}
+
+#[test]
+fn test_shr_exact_limb_multiple() {
+    // Shift by exact multiples of 64 bits (tests bit_shift == 0 edge case)
+    let mut a = SigmaUInt::from_limbs(Vec::from([0x1111, 0x2222, 0xDEAD_BEEF, 0xCAFE_BABE]));
+    a >>= 128; // drops bottom 2 limbs
+    assert_eq!(
+        a.to_limbs(),
+        vec![0xDEAD_BEEF, 0xCAFE_BABE],
+        "Exact 128-bit right shift failed"
+    );
+}
+
+#[test]
+fn test_shr_overshift_to_zero() {
+    // Shifting by >= bit_len must yield canonical empty zero without panicking
+    let mut a = SigmaUInt::from_limbs(Vec::from([0xFFFF_FFFF_FFFF_FFFF, 0x0000_0000_0000_0001]));
+    a >>= 65; // exact bit length is 65
+    assert!(
+        a.to_limbs().is_empty(),
+        "Shifting out all bits must leave empty limbs"
+    );
+
+    let mut b = SigmaUInt::from_limbs(Vec::from([1, 2, 3]));
+    b >>= 10_000; // limb_shift >> len
+    assert!(
+        b.to_limbs().is_empty(),
+        "Overshift past limb count must leave empty limbs"
+    );
+}
+
+#[test]
+fn test_shl_shr_roundtrip() {
+    let original = SigmaUInt::from_limbs(Vec::from([
+        0x0123_4567_89AB_CDEF,
+        0xFEDC_BA98_7654_3210,
+        0x0000_FFFF_0000_FFFF,
+    ]));
+
+    for shift in [1, 7, 31, 63, 64, 65, 127, 128, 193] {
+        let mut x = original.clone();
+        x <<= shift;
+        x >>= shift;
+        assert_eq!(x, original, "Roundtrip (x << {shift}) >> {shift} failed");
+    }
+}
