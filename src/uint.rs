@@ -3,15 +3,13 @@ use std::{
     ops::{Add, AddAssign, Mul, Sub, SubAssign},
 };
 
-#[cfg(target_pointer_width = "64")]
-pub type Limb = u64;
-#[cfg(target_pointer_width = "64")]
-pub type DoubleLimb = u128;
-
-#[cfg(target_pointer_width = "32")]
-pub type Limb = u32;
-#[cfg(target_pointer_width = "32")]
-pub type DoubleLimb = u64;
+use super::Limb;
+use super::raw_uint::{
+    add::add_assign_into,
+    cmp::{eq, partial_cmp},
+    mul::{multiply_karatsuba_into, multiply_naive_into},
+    sub::sub_assign_into,
+};
 
 /// Arbirary large unsigned integer
 #[derive(Debug, Eq, Clone)]
@@ -20,21 +18,6 @@ pub struct SigmaUInt {
     // Starts from the least significant limb
     // If it has trailing zeros the universe will likely collapse :)
     limbs: Vec<Limb>,
-}
-
-pub fn multiply_naive_into(a: &[Limb], b: &[Limb], out: &mut [Limb]) {
-    for i in 0..a.len() {
-        let mut carry: DoubleLimb = 0;
-
-        for j in 0..b.len() {
-            let t = out[i + j] as DoubleLimb + (a[i] as DoubleLimb) * (b[j] as DoubleLimb) + carry; // Current auxilary result
-
-            out[i + j] = t as Limb; // Put the least half into i+j's limb
-            carry = t >> Limb::BITS; // Carry is ... well, the part that doesn't fit
-        }
-
-        out[i + b.len()] = carry as Limb;
-    }
 }
 
 impl SigmaUInt {
@@ -64,33 +47,13 @@ impl SigmaUInt {
 
 impl AddAssign<&SigmaUInt> for SigmaUInt {
     fn add_assign(&mut self, rhs: &Self) {
-        let mut c: bool = false;
-
-        // Extend self if rhs is longer
+        // Extend self.limbs if rhs.limbs is longer
         if self.limbs.len() < rhs.limbs.len() {
             self.limbs.resize(rhs.limbs.len(), 0);
         }
 
-        // Addition itself, with carry
-        for (dst, &src) in self.limbs[..rhs.limbs.len()].iter_mut().zip(&rhs.limbs) {
-            let (sum, c1) = dst.overflowing_add(c as u64);
-            let (sum, c2) = sum.overflowing_add(src);
-            *dst = sum;
-            c = c1 || c2;
-        }
-
-        // Propagate the carry
-        if c {
-            for dst in &mut self.limbs[rhs.limbs.len()..] {
-                (*dst, c) = dst.overflowing_add(1);
-                if !c {
-                    break;
-                }
-            }
-        }
-
-        // If that damn carry is still not zero, we add it in the end
-        if c {
+        // If there is carry, push it in the end
+        if add_assign_into(&mut self.limbs, &rhs.limbs) {
             self.limbs.push(1);
         }
     }
@@ -98,40 +61,7 @@ impl AddAssign<&SigmaUInt> for SigmaUInt {
 
 impl SubAssign<&SigmaUInt> for SigmaUInt {
     fn sub_assign(&mut self, rhs: &SigmaUInt) {
-        let mut b: bool = false;
-
-        // If minuend is smaller than subtrahend, the result must be negative, therefore the subtraction is impossible in unsigned integers
-        if *self < *rhs {
-            panic!("Overflow, subtraction resulted in negative number")
-        }
-
-        // Subtraction itself, with carry
-        for (dst, &src) in self.limbs[..rhs.limbs.len()].iter_mut().zip(&rhs.limbs) {
-            let (diff, b1) = dst.overflowing_sub(b as u64);
-            let (diff, b2) = diff.overflowing_sub(src);
-            *dst = diff;
-            b = b1 || b2;
-        }
-
-        // Propagate the carry
-        if b {
-            for dst in &mut self.limbs[rhs.limbs.len()..] {
-                (*dst, b) = dst.overflowing_sub(1);
-                if !b {
-                    break;
-                }
-            }
-        }
-
-        // If that damn borrow is still not zero, the result must be negative, therefore the subtraction is impossible in unsigned integers
-        if b {
-            panic!("Overflow, subtraction resulted in negative number")
-        }
-
-        // I said no trailing zeros!
-        while self.limbs.len() > 0 && self.limbs.last() == Some(&0) {
-            self.limbs.pop();
-        }
+        sub_assign_into(&mut self.limbs, &rhs.limbs);
     }
 }
 
@@ -165,32 +95,12 @@ impl Mul for SigmaUInt {
 
 impl PartialEq for SigmaUInt {
     fn eq(&self, other: &Self) -> bool {
-        if self.limbs.len() != other.limbs.len() {
-            return false;
-        }
-
-        for (a, b) in self.limbs.iter().zip(other.limbs.iter()) {
-            if a != b {
-                return false;
-            }
-        }
-
-        true
+        eq(&self.limbs, &other.limbs)
     }
 }
 
 impl PartialOrd for SigmaUInt {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        if self.limbs.len() != other.limbs.len() {
-            return self.limbs.len().partial_cmp(&other.limbs.len());
-        }
-
-        for (a, b) in self.limbs.iter().zip(other.limbs.iter()).rev() {
-            if a != b {
-                return a.partial_cmp(b);
-            }
-        }
-
-        Some(Ordering::Equal)
+        partial_cmp(&self.limbs, &other.limbs)
     }
 }

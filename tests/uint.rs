@@ -1,4 +1,6 @@
-use sigmamp::{Limb, SigmaUInt, multiply_naive_into};
+use sigmamp::{
+    Limb, SigmaUInt, raw_uint::mul::multiply_karatsuba_into, raw_uint::mul::multiply_naive_into,
+};
 
 #[test]
 fn add_test() {
@@ -179,7 +181,7 @@ fn sub_varying_length_borrow_test() {
     assert_eq!(a, SigmaUInt::from_limbs(vec![Limb::MAX]));
 }
 
-fn run_mul_naive(a: &[Limb], b: &[Limb]) -> Vec<Limb> {
+fn run_mul_naive(a: &Vec<Limb>, b: &Vec<Limb>) -> Vec<Limb> {
     let mut out = vec![0; a.len() + b.len()];
     multiply_naive_into(a, b, &mut out);
     while out.last() == Some(&0) {
@@ -190,8 +192,8 @@ fn run_mul_naive(a: &[Limb], b: &[Limb]) -> Vec<Limb> {
 
 #[test]
 fn test_mul_naive_max_limbs() {
-    let a = [Limb::MAX];
-    let b = [Limb::MAX];
+    let a = vec![Limb::MAX];
+    let b = vec![Limb::MAX];
 
     let c = run_mul_naive(&a, &b);
 
@@ -202,9 +204,9 @@ fn test_mul_naive_max_limbs() {
 
 #[test]
 fn test_mul_naive_zero_and_one() {
-    let a = [1, 2, 3, 4];
-    let zero: [Limb; 0] = [];
-    let one = [1];
+    let a = vec![1, 2, 3, 4];
+    let zero: Vec<Limb> = vec![];
+    let one = vec![1];
 
     // Any number * 0 = 0
     let mul_zero = run_mul_naive(&a, &zero);
@@ -225,9 +227,9 @@ fn test_mul_naive_zero_and_one() {
 #[test]
 fn test_mul_naive_deep_carry() {
     // a = [0, 0, 1] -> B^2
-    let a = [0, 0, 1];
+    let a = vec![0, 0, 1];
     // b = [2] -> 2
-    let b = [2];
+    let b = vec![2];
 
     let c = run_mul_naive(&a, &b);
 
@@ -242,11 +244,95 @@ fn test_mul_naive_deep_carry() {
 #[test]
 fn test_mul_naive_squaring() {
     // a = [1, 1] -> 1 + B
-    let a = [1, 1];
+    let a = vec![1, 1];
 
     let c = run_mul_naive(&a, &a);
 
     // (1 + B)^2 = 1 + 2B + B^2
     // Expected layout: [1, 2, 1]
     assert_eq!(c, vec![1, 2, 1], "Polynomial expansion accumulation failed");
+}
+
+fn assert_karatsuba_matches_naive(a: Vec<Limb>, b: Vec<Limb>, msg: &str) {
+    let mut expected = Vec::new();
+    let mut actual = Vec::new();
+
+    multiply_naive_into(&a, &b, &mut expected);
+    multiply_karatsuba_into(&a, &b, &mut actual);
+
+    assert_eq!(actual, expected, "{msg}");
+}
+
+#[test]
+fn test_karatsuba_zero_and_one() {
+    let a = Vec::from([1, 2, 3, 4, 5, 6]);
+    let zero: Vec<Limb> = Vec::new();
+    let one = Vec::from([1]);
+
+    assert_karatsuba_matches_naive(a.clone(), zero.clone(), "a * 0 failed");
+    assert_karatsuba_matches_naive(zero, a.clone(), "0 * a failed");
+    assert_karatsuba_matches_naive(a.clone(), one.clone(), "a * 1 failed");
+    assert_karatsuba_matches_naive(one, a, "1 * a failed");
+}
+
+#[test]
+fn test_karatsuba_max_limbs_carry() {
+    // Stresses carry-out in sa = a1 + a2, sb = b1 + b2, and final accumulation
+    let a = vec![Limb::MAX; 8];
+    let b = vec![Limb::MAX; 8];
+    assert_karatsuba_matches_naive(a, b, "all-MAX limbs carry failed");
+}
+
+#[test]
+fn test_karatsuba_zero_lower_half() {
+    // Stresses z0 == 0 (shrinking z0 to empty) and m-offset alignment
+    let mut a = vec![0; 6];
+    a.push(1);
+    let mut b = vec![0; 6];
+    b.push(2);
+    assert_karatsuba_matches_naive(a, b, "zero lower half alignment failed");
+}
+
+#[test]
+fn test_karatsuba_odd_and_unbalanced_lengths() {
+    // Odd lengths (3, 5, 7) and unbalanced sizes (2 vs 9, 9 vs 2)
+    let a_odd = vec![0x1234_5678_9ABC_DEF0; 5];
+    let b_odd = vec![0xFEDC_BA98_7654_3210; 7];
+    assert_karatsuba_matches_naive(a_odd.clone(), b_odd.clone(), "5x7 odd limbs failed");
+    assert_karatsuba_matches_naive(b_odd, a_odd, "7x5 odd limbs failed");
+
+    let short = vec![Limb::MAX; 2];
+    let long = vec![0xAAAA_BBBB_CCCC_DDDD; 11];
+    assert_karatsuba_matches_naive(short.clone(), long.clone(), "2x11 unbalanced failed");
+    assert_karatsuba_matches_naive(long, short, "11x2 unbalanced failed");
+}
+
+#[test]
+fn test_karatsuba_random_sweep() {
+    // Deterministic LCG sweep across sizes 1..=25 limbs (no external crate needed)
+    let mut seed: u64 = 0x516A_4D50_DEAD_BEEF;
+    let mut next_limb = || -> Limb {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        seed
+    };
+
+    for len_a in 1..=25 {
+        for len_b in 1..=25 {
+            let mut a: Vec<Limb> = (0..len_a).map(|_| next_limb()).collect();
+            let mut b: Vec<Limb> = (0..len_b).map(|_| next_limb()).collect();
+            // Ensure top limb is non-zero to respect canonical representation
+            if let Some(last) = a.last_mut() {
+                *last |= 1;
+            }
+            if let Some(last) = b.last_mut() {
+                *last |= 1;
+            }
+
+            assert_karatsuba_matches_naive(
+                a,
+                b,
+                &format!("random sweep failed at len_a={len_a}, len_b={len_b}"),
+            );
+        }
+    }
 }
