@@ -16,7 +16,3 @@ num-bigint = "0.5.1"
 name = "bench_fib"
 path = "bench/fib.rs"
 harness = false
-
-[profile.bench]
-lto = "fat"
-codegen-units = 1
