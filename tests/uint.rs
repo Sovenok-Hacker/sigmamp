@@ -1,5 +1,6 @@
 use sigmamp::{
-    Limb, SigmaUInt, raw_uint::mul::multiply_karatsuba_into, raw_uint::mul::multiply_naive_into,
+    Limb, SigmaUInt, raw_uint::bitshift::shl_assign, raw_uint::mul::multiply_karatsuba_into,
+    raw_uint::mul::multiply_naive_into, raw_uint::pow::pow_assign,
 };
 
 #[test]
@@ -485,4 +486,70 @@ fn test_shl_shr_roundtrip() {
         x >>= shift;
         assert_eq!(x, original, "Roundtrip (x << {shift}) >> {shift} failed");
     }
+}
+
+#[test]
+fn test_pow_zero_and_one_edge_cases() {
+    // 0^0 = 1
+    let mut zero_to_zero = Vec::new();
+    pow_assign(&mut zero_to_zero, 0);
+    assert_eq!(zero_to_zero, Vec::from([1]), "0^0 must be 1");
+
+    // 0^k = 0 (canonical empty Vec) for k >= 1
+    let mut zero_to_five = Vec::new();
+    pow_assign(&mut zero_to_five, 5);
+    assert!(
+        zero_to_five.is_empty(),
+        "0^5 must remain canonical empty zero"
+    );
+
+    // x^0 = 1
+    let mut x = Vec::from([0xDEAD_BEEF, 0xCAFE_BABE]);
+    pow_assign(&mut x, 0);
+    assert_eq!(x, Vec::from([1]), "x^0 must be 1");
+
+    // x^1 = x
+    let orig = Vec::from([0xDEAD_BEEF, 0xCAFE_BABE]);
+    let mut x1 = orig.clone();
+    pow_assign(&mut x1, 1);
+    assert_eq!(x1, orig, "x^1 must equal x");
+}
+
+#[test]
+fn test_pow_two_matches_left_shift() {
+    // 2^k must equal 1 << k across single-limb and multi-limb boundaries
+    for exp in [0, 1, 2, 7, 63, 64, 65, 128, 255] {
+        let mut p = Vec::from([2]);
+        pow_assign(&mut p, exp);
+
+        let mut shifted = Vec::from([1]);
+        shl_assign(&mut shifted, exp);
+
+        assert_eq!(p, shifted, "2^{exp} failed to match 1 << {exp}");
+    }
+}
+
+#[test]
+fn test_pow_odd_and_even_multi_limb() {
+    // (2^32 + 1)^4 = 2^128 + 4*2^96 + 6*2^64 + 4*2^32 + 1
+    // limb 0: (4 << 32) | 1
+    // limb 1: (4 << 32) | 6
+    // limb 2: 1
+    let mut base = Vec::from([(1u64 << 32) | 1]);
+    pow_assign(&mut base, 4);
+    assert_eq!(
+        base,
+        Vec::from([(4u64 << 32) | 1, (4u64 << 32) | 6, 1]),
+        "(2^32 + 1)^4 binomial expansion mismatch"
+    );
+
+    // Odd exponent check: 3^40 = 12_157_665_459_056_928_801 (fits in u64)
+    // 3^41 = 3^40 * 3 -> 36_472_996_377_170_786_403 = 1 * 2^64 + 18_026_252_303_461_234_787
+    let mut three = Vec::from([3]);
+    pow_assign(&mut three, 41);
+    assert_eq!(
+        three,
+        Vec::from([18_026_252_303_461_234_787, 1]),
+        "3^41 multi-limb carry mismatch"
+    );
 }

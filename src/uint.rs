@@ -3,6 +3,8 @@ use std::{
     ops::{Add, AddAssign, Mul, ShlAssign, ShrAssign, Sub, SubAssign},
 };
 
+use crate::raw_uint::pow::pow_assign;
+
 use super::Limb;
 use super::raw_uint::{
     add::add_assign_into,
