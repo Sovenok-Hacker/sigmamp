@@ -102,6 +102,7 @@ impl Mul for SigmaUInt {
     type Output = SigmaUInt;
     fn mul(self, rhs: Self) -> Self::Output {
         let mut r: Vec<Limb> = vec![0; self.limbs.len() + rhs.limbs.len()];
+        // TODO: Auto-select faster multiplication algorithm
         multiply_naive_into(&self.limbs, &rhs.limbs, &mut r);
 
         SigmaUInt::from_limbs(r)

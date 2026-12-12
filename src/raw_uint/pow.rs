@@ -14,7 +14,6 @@ pub fn pow_assign(n: &mut Vec<Limb>, exp: usize) {
     let mut tmp = Vec::new();
     match exp % 2 {
         0 => {
-            // TODO: Auto-select faster multiplication algorithm
             // Raise to a half of the power
             pow_assign(n, exp / 2);
             // And square
