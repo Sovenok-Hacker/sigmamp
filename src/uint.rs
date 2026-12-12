@@ -1,12 +1,14 @@
 use std::ops::{Add, AddAssign, Mul, ShlAssign, ShrAssign, Sub, SubAssign};
 
-use super::Limb;
-use super::raw_uint::{
-    add::add_assign_into,
-    bitshift::{shl_assign, shr_assign},
-    cmp::partial_cmp,
-    mul::{multiply_karatsuba_into, multiply_naive_into},
-    sub::sub_assign_into,
+use super::{
+    Limb,
+    raw_uint::{
+        add::add_assign_into,
+        bitshift::{shl_assign, shr_assign},
+        cmp::partial_cmp,
+        mul::{multiply_karatsuba_into, multiply_naive_into},
+        sub::sub_assign_into,
+    },
 };
 
 /// Arbirary large unsigned integer

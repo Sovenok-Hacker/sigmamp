@@ -1,10 +1,15 @@
 use std::cmp::Ordering;
 
 use sigmamp::{
-    Limb, SigmaUInt, raw_uint::add::add_assign_into, raw_uint::bitshift::shl_assign,
-    raw_uint::cmp::partial_cmp, raw_uint::div::divrem_binary_into,
-    raw_uint::mul::multiply_karatsuba_into, raw_uint::mul::multiply_naive_into,
-    raw_uint::pow::pow_assign,
+    Limb, SigmaUInt,
+    raw_uint::{
+        add::add_assign_into,
+        bitshift::shl_assign,
+        cmp::partial_cmp,
+        div::divrem_binary_into,
+        mul::{multiply_karatsuba_into, multiply_naive_into},
+        pow::pow_assign,
+    },
 };
 
 #[test]

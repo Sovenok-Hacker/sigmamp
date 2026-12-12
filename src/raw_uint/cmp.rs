@@ -1,5 +1,6 @@
-use crate::Limb;
 use std::cmp::Ordering;
+
+use crate::Limb;
 
 pub fn partial_cmp(a: &[Limb], b: &[Limb]) -> Option<std::cmp::Ordering> {
     if a.len() != b.len() {

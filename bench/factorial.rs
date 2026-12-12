@@ -1,3 +1,5 @@
+use std::hint::black_box;
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use num_bigint::BigUint as NumBigUint;
 use rug::Integer as RugInt;
@@ -5,7 +7,6 @@ use sigmamp::{
     SigmaUInt,
     raw_uint::mul::{multiply_karatsuba_into, multiply_naive_into},
 };
-use std::hint::black_box;
 
 fn fact_tree_sigma(lo: usize, hi: usize, fast: bool) -> SigmaUInt {
     if lo > hi {

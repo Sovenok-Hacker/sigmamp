@@ -1,5 +1,9 @@
-use crate::{DoubleLimb, Limb, raw_uint::add::add_assign_into, raw_uint::sub::sub_assign_into};
 use std::cmp::{max, min};
+
+use crate::{
+    DoubleLimb, Limb,
+    raw_uint::{add::add_assign_into, sub::sub_assign_into},
+};
 
 pub fn multiply_naive_into(a: &Vec<Limb>, b: &Vec<Limb>, out: &mut Vec<Limb>) {
     out.clear();

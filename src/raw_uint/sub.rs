@@ -1,5 +1,6 @@
-use crate::{Limb, raw_uint::cmp::partial_cmp};
 use std::cmp::Ordering;
+
+use crate::{Limb, raw_uint::cmp::partial_cmp};
 
 pub fn sub_assign_into(a: &mut Vec<Limb>, b: &Vec<Limb>) {
     let mut borrow: bool = false;
