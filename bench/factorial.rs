@@ -54,19 +54,19 @@ fn fact_tree_rug(lo: u32, hi: u32) -> RugInt {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    let mut group = c.benchmark_group("factorial_5000");
+    let mut group = c.benchmark_group("factorial_50k");
     group.sample_size(50);
 
     group.bench_function("sigmamp(naive)", |b| {
-        b.iter(|| fact_tree_sigma(1, black_box(5_000), false))
+        b.iter(|| fact_tree_sigma(1, black_box(50_000), false))
     });
     group.bench_function("sigmamp(karatsuba)", |b| {
-        b.iter(|| fact_tree_sigma(1, black_box(5_000), true))
+        b.iter(|| fact_tree_sigma(1, black_box(50_000), true))
     });
     group.bench_function("num-bigint", |b| {
-        b.iter(|| fact_tree_num(1, black_box(5_000)))
+        b.iter(|| fact_tree_num(1, black_box(50_000)))
     });
-    group.bench_function("rug", |b| b.iter(|| fact_tree_rug(1, black_box(5_000))));
+    group.bench_function("rug", |b| b.iter(|| fact_tree_rug(1, black_box(50_000))));
 
     group.finish();
 }
