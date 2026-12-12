@@ -104,8 +104,7 @@ impl AddAssign<&SigmaUInt> for SigmaUInt {
 
 impl SubAssign<&SigmaUInt> for SigmaUInt {
     fn sub_assign(&mut self, rhs: &SigmaUInt) {
-        let mut carry: Limb = 0;
-        let mut c: bool;
+        let mut b: bool = false;
 
         // If minuend is smaller than subtrahend, the result must be negative, therefore the subtraction is impossible in unsigned integers
         if *self < *rhs {
@@ -113,31 +112,25 @@ impl SubAssign<&SigmaUInt> for SigmaUInt {
         }
 
         // Subtraction itself, with carry
-        for (i, l) in rhs.limbs.iter().enumerate() {
-            (self.limbs[i], c) = self.limbs[i].overflowing_sub(carry);
-            carry = 0;
-            if c {
-                carry += 1;
-            }
-            (self.limbs[i], c) = self.limbs[i].overflowing_sub(*l);
-            if c {
-                carry += 1;
-            }
+        for (dst, &src) in self.limbs[..rhs.limbs.len()].iter_mut().zip(&rhs.limbs) {
+            let (diff, b1) = dst.overflowing_sub(b as u64);
+            let (diff, b2) = diff.overflowing_sub(src);
+            *dst = diff;
+            b = b1 || b2;
         }
 
         // Propagate the carry
-        let mut i = rhs.limbs.len();
-        while carry > 0 && i < self.limbs.len() {
-            (self.limbs[i], c) = self.limbs[i].overflowing_sub(carry);
-            carry = 0;
-            if c {
-                carry = 1;
+        if b {
+            for dst in &mut self.limbs[rhs.limbs.len()..] {
+                (*dst, b) = dst.overflowing_sub(1);
+                if !b {
+                    break;
+                }
             }
-            i += 1;
         }
 
-        // If that damn carry is still not zero, the result must be negative, therefore the subtraction is impossible in unsigned integers
-        if carry > 0 {
+        // If that damn borrow is still not zero, the result must be negative, therefore the subtraction is impossible in unsigned integers
+        if b {
             panic!("Overflow, subtraction resulted in negative number")
         }
 
