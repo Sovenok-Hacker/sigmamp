@@ -22,25 +22,19 @@ pub struct SigmaUInt {
     limbs: Vec<Limb>,
 }
 
-pub fn multiply_naive(a: &SigmaUInt, b: &SigmaUInt) -> SigmaUInt {
-    let mut r: Vec<Limb> = vec![0; a.limbs.len() + b.limbs.len()];
-
-    for i in 0..a.limbs.len() {
+pub fn multiply_naive_into(a: &[Limb], b: &[Limb], out: &mut [Limb]) {
+    for i in 0..a.len() {
         let mut carry: DoubleLimb = 0;
 
-        for j in 0..b.limbs.len() {
-            let t = r[i + j] as DoubleLimb
-                + (a.limbs[i] as DoubleLimb) * (b.limbs[j] as DoubleLimb)
-                + carry; // Current auxilary result
+        for j in 0..b.len() {
+            let t = out[i + j] as DoubleLimb + (a[i] as DoubleLimb) * (b[j] as DoubleLimb) + carry; // Current auxilary result
 
-            r[i + j] = t as Limb; // Put the least half into i+j's limb
+            out[i + j] = t as Limb; // Put the least half into i+j's limb
             carry = t >> Limb::BITS; // Carry is ... well, the part that doesn't fit
         }
 
-        r[i + b.limbs.len()] = carry as Limb;
+        out[i + b.len()] = carry as Limb;
     }
-
-    SigmaUInt::from_limbs(r)
 }
 
 impl SigmaUInt {
@@ -162,7 +156,10 @@ impl Sub for SigmaUInt {
 impl Mul for SigmaUInt {
     type Output = SigmaUInt;
     fn mul(self, rhs: Self) -> Self::Output {
-        multiply_naive(&self, &rhs)
+        let mut r: Vec<Limb> = vec![0; self.limbs.len() + rhs.limbs.len()];
+        multiply_naive_into(&self.limbs, &rhs.limbs, &mut r);
+
+        SigmaUInt::from_limbs(r)
     }
 }
 
