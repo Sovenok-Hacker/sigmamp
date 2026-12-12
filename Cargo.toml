@@ -16,3 +16,8 @@ num-bigint = "0.5.1"
 name = "bench_fib"
 path = "bench/fib.rs"
 harness = false
+
+[[bench]]
+name = "bench_factorial"
+path = "bench/factorial.rs"
+harness = false

@@ -27,7 +27,7 @@ pub fn multiply_naive_into(a: &Vec<Limb>, b: &Vec<Limb>, out: &mut Vec<Limb>) {
 }
 
 pub fn multiply_karatsuba_into(a: &Vec<Limb>, b: &Vec<Limb>, out: &mut Vec<Limb>) {
-    if a.len() <= 3 || b.len() <= 3 {
+    if a.len() <= 48 || b.len() <= 48 {
         // For small numbers, fallback to naive multiplication
         return multiply_naive_into(a, b, out);
     }
