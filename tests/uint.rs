@@ -8,7 +8,8 @@ use sigmamp::{
         cmp::partial_cmp,
         div::divrem_binary_into,
         mul::{multiply_karatsuba_into, multiply_naive_into},
-        pow::pow_assign,
+        pow::{pow_assign, pow_mod_into},
+        sub::sub_assign_into,
     },
 };
 
@@ -704,4 +705,87 @@ fn test_divrem_random_sweep() {
             );
         }
     }
+}
+
+#[test]
+fn test_pow_mod_edge_cases() {
+    let mut out = Vec::new();
+
+    // Any base^exp mod 1 == 0
+    pow_mod_into(
+        &Vec::from([12345]),
+        &Vec::from([6789]),
+        &Vec::from([1]),
+        &mut out,
+    );
+    assert!(out.is_empty(), "x^y mod 1 must be canonical empty zero");
+
+    // 0^0 mod m == 1 (for m > 1)
+    pow_mod_into(&Vec::new(), &Vec::new(), &Vec::from([97]), &mut out);
+    assert_eq!(out, Vec::from([1]), "0^0 mod 97 must be 1");
+
+    // 0^k mod m == 0 (for k >= 1, m > 1)
+    pow_mod_into(&Vec::new(), &Vec::from([42]), &Vec::from([97]), &mut out);
+    assert!(out.is_empty(), "0^42 mod 97 must be 0");
+
+    // Base larger than modulus: (100)^3 mod 97 == 3^3 mod 97 == 27
+    pow_mod_into(
+        &Vec::from([100]),
+        &Vec::from([3]),
+        &Vec::from([97]),
+        &mut out,
+    );
+    assert_eq!(out, Vec::from([27]), "100^3 mod 97 must be 27");
+}
+
+#[test]
+fn test_pow_mod_fermat_little_theorem() {
+    // 2^127 - 1 is the 12th Mersenne prime (two limbs: [Limb::MAX, Limb::MAX >> 1])
+    let p = Vec::from([Limb::MAX, Limb::MAX >> 1]);
+    let mut p_minus_1 = p.clone();
+    sub_assign_into(&mut p_minus_1, &Vec::from([1]));
+
+    let base = Vec::from([0x1234_5678_9ABC_DEF0, 0x0000_0000_0000_0042]);
+    let mut out = Vec::new();
+
+    // By Fermat's Little Theorem: base^(p - 1) mod p == 1
+    pow_mod_into(&base, &p_minus_1, &p, &mut out);
+    assert_eq!(
+        out,
+        Vec::from([1]),
+        "Fermat's Little Theorem failed on M_127"
+    );
+}
+
+#[test]
+fn test_pow_mod_multi_limb_rsa_roundtrip() {
+    // Two 64-bit primes:
+    // p = 2^64 - 59 (largest 64-bit prime)
+    // q = 2^64 - 83 (second largest 64-bit prime)
+    let p = Limb::MAX - 58;
+    let q = Limb::MAX - 82;
+
+    let mut n = Vec::new();
+    multiply_karatsuba_into(&Vec::from([p]), &Vec::from([q]), &mut n);
+
+    // phi(n) = (p - 1) * (q - 1)
+    let mut phi = Vec::new();
+    multiply_karatsuba_into(&Vec::from([p - 1]), &Vec::from([q - 1]), &mut phi);
+
+    // Public exponent e = 3; precomputed modular inverse d = e^-1 mod phi(n)
+    // phi = (2^64 - 60)(2^64 - 84) = 2^128 - 144*2^64 + 5040
+    // d = 226854911280625640538028973878395189195
+    //   = 12297829382473034314 * 2^64 + 12297829382473037771
+    let e = Vec::from([3]);
+    let d = Vec::from([12297829382473037771, 12297829382473034314]);
+
+    let msg = Vec::from([0xCAFE_BABE_DEAD_BEEF, 0x0123_4567_89AB_CDEF]);
+    let mut cipher = Vec::new();
+    let mut decrypted = Vec::new();
+
+    pow_mod_into(&msg, &e, &n, &mut cipher);
+    assert_ne!(cipher, msg, "Ciphertext should differ from plaintext");
+
+    pow_mod_into(&cipher, &d, &n, &mut decrypted);
+    assert_eq!(decrypted, msg, "RSA m^(e*d) mod n != m");
 }
